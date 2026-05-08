@@ -1,0 +1,69 @@
+:root {
+  /* 颜色 — 对齐 design/screens/tokens.jsx 方向 A · 克制 */
+  --mj-bg: #ffffff;
+  --mj-surface: #ffffff;
+  --mj-surface-2: #f6f5f2;
+  --mj-text: #1a1612;
+  --mj-text-2: rgba(26, 22, 18, 0.58);
+  --mj-text-3: rgba(26, 22, 18, 0.36);
+  --mj-text-4: rgba(26, 22, 18, 0.22);
+  --mj-line: rgba(30, 24, 18, 0.08);
+  --mj-line-strong: rgba(30, 24, 18, 0.14);
+  --mj-line-2: rgba(30, 24, 18, 0.04);
+  --mj-accent: #a37a3b; /* 墨金 */
+  --mj-accent-soft: rgba(163, 122, 59, 0.1);
+  --mj-tag-bg: #f1ede5;
+  --mj-tag-text: #6a4e1f;
+  --mj-rank-1: #b54235;
+  --mj-rank-2: #c97a3a;
+  --mj-rank-3: #a37a3b;
+  --mj-male: #2f5d8a; /* 男频蓝 */
+
+  /* 字体 */
+  --font-serif:
+    "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif SC", serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC",
+    "Microsoft YaHei", sans-serif;
+
+  /* 圆角 */
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-3: 12px;
+  --r-4: 16px;
+
+  /* 间距 */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  /* 字号 */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 14px;
+  --fs-md: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 30px;
+
+  /* 阴影 */
+  --sh-1: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --sh-2: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --sh-3: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] {
+  --mj-bg: #0e0c0a;
+  --mj-surface: #16130f;
+  --mj-surface-2: #1c1814;
+  --mj-text: #e8e2d6;
+  --mj-text-2: rgba(232, 226, 214, 0.58);
+  --mj-text-3: rgba(232, 226, 214, 0.36);
+  --mj-line: rgba(255, 255, 255, 0.08);
+  --mj-line-strong: rgba(255, 255, 255, 0.14);
+}
