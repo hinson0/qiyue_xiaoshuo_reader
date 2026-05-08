@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>读 reader · 小说阅读器</title>
+<style>
+  body {
+    margin: 0; padding: 0;
+    font-family: "PingFang SC", -apple-system, system-ui, sans-serif;
+    background: oklch(0.97 0.005 40);
+    color: oklch(0.18 0.005 40);
+  }
+  * { box-sizing: border-box; }
+  ::-webkit-scrollbar { display: none; }
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="ios-frame.jsx"></script>
+<script type="text/babel" src="android-frame.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="data.jsx"></script>
+<script type="text/babel" src="primitives.jsx"></script>
+<script type="text/babel" src="screens.jsx"></script>
+<script type="text/babel" src="auth-screens.jsx"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+// 默认 tweaks
+const DEFAULTS = /*EDITMODE-BEGIN*/{
+  "theme": "tomato",
+  "showCategories": true,
+  "loggedIn": true,
+  "readerMode": "paper"
+}/*EDITMODE-END*/;
+
+// ─── 微信小程序 frame (简化) ──────────────────────────────
+const WeChatDevice = ({ children, width = 390, height = 844 }) => {
+  return (
+    <div style={{
+      width, height, borderRadius: 36, overflow: 'hidden',
+      position: 'relative', background: '#000',
+      boxShadow: '0 40px 80px rgba(0,0,0,0.18), 0 0 0 1px rgba(0,0,0,0.12)',
+      padding: 4,
+    }}>
+      <div style={{
+        width: '100%', height: '100%', borderRadius: 32,
+        background: '#fff', position: 'relative', overflow: 'hidden',
+        display: 'flex', flexDirection: 'column',
+      }}>
+        {/* 状态栏 */}
+        <div style={{
+          height: 44, padding: '0 22px',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          fontSize: 15, fontWeight: 600, color: '#000',
+          fontFamily: '-apple-system, "SF Pro", system-ui',
+        }}>
+          <span>9:41</span>
+          <div style={{ width: 100, height: 28, background: '#000', borderRadius: 20 }} />
+          <span>100%</span>
+        </div>
+        {/* 微信小程序顶栏 (胶囊菜单) */}
+        <div style={{
+          height: 44, padding: '0 8px 0 16px',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          borderBottom: '0.5px solid #eee',
+        }}>
+          <span style={{ fontSize: 16, fontWeight: 600 }}>读 reader</span>
+          <div style={{
+            display: 'flex', alignItems: 'center',
+            border: '0.5px solid #e6e6e6', borderRadius: 20,
+            background: 'rgba(0,0,0,0.02)',
+          }}>
+            <div style={{
+              width: 38, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <span style={{ display: 'flex', gap: 2 }}>
+                <span style={{ width: 4, height: 4, background: '#666', borderRadius: '50%' }}></span>
+                <span style={{ width: 4, height: 4, background: '#666', borderRadius: '50%' }}></span>
+                <span style={{ width: 4, height: 4, background: '#666', borderRadius: '50%' }}></span>
+              </span>
+            </div>
+            <div style={{ width: 0.5, height: 18, background: '#e0e0e0' }} />
+            <div style={{
+              width: 38, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 16,
+            }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#666" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
+            </div>
+          </div>
+        </div>
+        <div style={{ flex: 1, overflow: 'auto', position: 'relative' }}>{children}</div>
+      </div>
+    </div>
+  );
+};
+
+// ─── 设备包装容器 — 每个屏幕 + 三端 ─────────────────────
+// iOS 状态栏+灵动岛是 absolute 浮在内容上,需要给内容留出 ~50px 安全区
+const IOSSafe = ({ children }) => (
+  <div style={{ paddingTop: 50, height: '100%', boxSizing: 'border-box' }}>
+    {children}
+  </div>
+);
+const ThreePlatform = ({ children, theme }) => {
+  return (
+    <div style={{ display: 'flex', gap: 28, padding: '20px 0', alignItems: 'flex-start' }}>
+      <div>
+        <div style={{
+          fontSize: 11, color: '#888', marginBottom: 8, paddingLeft: 6,
+          fontFamily: 'ui-monospace, Menlo, monospace', letterSpacing: 1,
+        }}>iOS</div>
+        <IOSDevice width={360} height={780}><IOSSafe>{children}</IOSSafe></IOSDevice>
+      </div>
+      <div>
+        <div style={{
+          fontSize: 11, color: '#888', marginBottom: 8, paddingLeft: 6,
+          fontFamily: 'ui-monospace, Menlo, monospace', letterSpacing: 1,
+        }}>ANDROID</div>
+        <AndroidDevice width={360} height={780}>{children}</AndroidDevice>
+      </div>
+      <div>
+        <div style={{
+          fontSize: 11, color: '#888', marginBottom: 8, paddingLeft: 6,
+          fontFamily: 'ui-monospace, Menlo, monospace', letterSpacing: 1,
+        }}>WECHAT MINI</div>
+        <WeChatDevice width={360} height={780}>{children}</WeChatDevice>
+      </div>
+    </div>
+  );
+};
+
+// ─── 主题选择器 (画布顶部) ─────────────────────────────────
+const ThemePicker = ({ value, onChange }) => {
+  const opts = [
+    { id: 'tomato', label: '番茄白净', accent: '#FF5722' },
+    { id: 'paper', label: '米黄护眼', accent: '#8B5A3C' },
+    { id: 'modern', label: '现代年轻', accent: 'oklch(0.55 0.18 260)' },
+  ];
+  return (
+    <div style={{
+      display: 'inline-flex', gap: 6, padding: 6, borderRadius: 999,
+      background: '#fff', border: '1px solid oklch(0.92 0.005 40)',
+      boxShadow: '0 1px 4px rgba(0,0,0,0.04)',
+    }}>
+      {opts.map(o => (
+        <button key={o.id} onClick={() => onChange(o.id)}
+          style={{
+            padding: '6px 14px', borderRadius: 999, border: 'none',
+            background: value === o.id ? o.accent : 'transparent',
+            color: value === o.id ? '#fff' : '#666',
+            fontFamily: 'inherit', fontSize: 12, fontWeight: 600,
+            cursor: 'pointer',
+            display: 'flex', alignItems: 'center', gap: 6,
+          }}>
+          <span style={{
+            width: 8, height: 8, borderRadius: '50%',
+            background: o.accent, opacity: value === o.id ? 1 : 0.5,
+            border: value === o.id ? '1.5px solid #fff' : 'none',
+          }} />
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+};
+
+// ─── App ─────────────────────────────────────────────────
+function App() {
+  const [tweaks, setTweak] = useTweaks(DEFAULTS);
+  const { theme, showCategories, loggedIn, readerMode } = tweaks;
+
+  const homeScreen = (
+    <HomeScreen theme={theme} loggedIn={loggedIn} showCategories={showCategories} />
+  );
+  const searchIdle = <SearchScreen theme={theme} state="idle" />;
+  const searchResults = <SearchScreen theme={theme} state="results" />;
+  const detailScreen = <DetailScreen theme={theme} bookId="b1" />;
+  const detailDownloaded = <DetailScreen theme={theme} bookId="b1" inShelf={true} downloaded={true} />;
+  const readerScreen = <ReaderScreen theme={theme} mode={readerMode} />;
+  const readerWithSettings = <ReaderScreen theme={theme} mode={readerMode} showSettings={true} />;
+  const readerWithToc = <ReaderScreen theme={theme} mode={readerMode} showToc={true} />;
+  const userPanel = <UserPanel theme={theme} />;
+  const loginScreen = <LoginScreen theme={theme} />;
+  const loginEmpty = <LoginScreen theme={theme} prefilled={false} />;
+  const registerScreen = <RegisterScreen theme={theme} />;
+
+  return (
+    <DesignCanvas>
+      <div style={{
+        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
+        height: 48, background: 'rgba(255,255,255,0.92)',
+        backdropFilter: 'blur(10px)',
+        borderBottom: '1px solid oklch(0.92 0.005 40)',
+        display: 'flex', alignItems: 'center', gap: 16,
+        padding: '0 12px',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <span style={{
+            fontFamily: '"Songti SC", serif', fontSize: 22, fontWeight: 700,
+            color: THEMES[theme].accent, letterSpacing: 2,
+          }}>读</span>
+          <span style={{ fontSize: 13, color: '#666', letterSpacing: 1 }}>reader · 小说阅读器原型</span>
+        </div>
+        <div style={{ flex: 1 }} />
+        <ThemePicker value={theme} onChange={(v) => setTweak('theme', v)} />
+        <div style={{ fontSize: 11, color: '#999', fontFamily: 'ui-monospace, Menlo, monospace' }}>
+          Vue3 · iOS · Android · 微信小程序
+        </div>
+      </div>
+      <DCSection id="home" title="① 首页 · Home" subtitle="搜索框 + 最近阅读 + 推荐书单 + 用户入口 · 三端对比">
+        <DCArtboard id="home-3p" label={`首页 — ${THEMES[theme].name}`} width={1180} height={830}>
+          <ThreePlatform theme={theme}>{homeScreen}</ThreePlatform>
+        </DCArtboard>
+        <DCArtboard id="user-panel" label="用户入口 · 已登录展开 (书架 + 收藏)" width={400} height={830}>
+          <div style={{ padding: '20px 0' }}>
+            <IOSDevice width={360} height={780}><IOSSafe>{userPanel}</IOSSafe></IOSDevice>
+          </div>
+        </DCArtboard>
+      </DCSection>
+
+      <DCSection id="search" title="② 搜索页 · Search" subtitle="搜索框聚焦 → 历史记录 + 热搜榜 → 结果列表">
+        <DCArtboard id="search-idle-3p" label="搜索页 · 输入态 (历史 + 热搜)" width={1180} height={830}>
+          <ThreePlatform theme={theme}>{searchIdle}</ThreePlatform>
+        </DCArtboard>
+        <DCArtboard id="search-results-3p" label="搜索页 · 结果列表" width={1180} height={830}>
+          <ThreePlatform theme={theme}>{searchResults}</ThreePlatform>
+        </DCArtboard>
+      </DCSection>
+
+      <DCSection id="detail" title="③ 书籍详情页 · Book Detail" subtitle="封面 + 简介 + 作者 + 目录入口 + 相关推荐 + 加书架/下载/开始阅读">
+        <DCArtboard id="detail-3p" label="书籍详情页 · 初始态" width={1180} height={830}>
+          <ThreePlatform theme={theme}>{detailScreen}</ThreePlatform>
+        </DCArtboard>
+        <DCArtboard id="detail-downloaded" label="书籍详情页 · 已加入书架 + 已下载" width={400} height={830}>
+          <div style={{ padding: '20px 0' }}>
+            <IOSDevice width={360} height={780}><IOSSafe>{detailDownloaded}</IOSSafe></IOSDevice>
+          </div>
+        </DCArtboard>
+      </DCSection>
+
+      <DCSection id="reader" title="④ 阅读页 · Reader" subtitle="正文 + 章节目录侧滑 + 设置面板(字号/行距/主题/翻页)">
+        <DCArtboard id="reader-3p" label="阅读页 · 沉浸阅读" width={1180} height={830}>
+          <ThreePlatform theme={theme}>{readerScreen}</ThreePlatform>
+        </DCArtboard>
+        <DCArtboard id="reader-settings" label="阅读页 · 设置面板" width={400} height={830}>
+          <div style={{ padding: '20px 0' }}>
+            <IOSDevice width={360} height={780}><IOSSafe>{readerWithSettings}</IOSSafe></IOSDevice>
+          </div>
+        </DCArtboard>
+        <DCArtboard id="reader-toc" label="阅读页 · 章节目录侧滑" width={400} height={830}>
+          <div style={{ padding: '20px 0' }}>
+            <IOSDevice width={360} height={780}><IOSSafe>{readerWithToc}</IOSSafe></IOSDevice>
+          </div>
+        </DCArtboard>
+      </DCSection>
+
+      <DCSection id="auth" title="⑤ 登录 / 注册 · Auth" subtitle="未登录可浏览,点击「我的」或收藏时弹出 · 手机号 + 验证码 + 微信 / QQ">
+        <DCArtboard id="login-3p" label="登录页 · 输入态" width={1180} height={830}>
+          <ThreePlatform theme={theme}>{loginScreen}</ThreePlatform>
+        </DCArtboard>
+        <DCArtboard id="login-empty" label="登录页 · 空状态(未输入)" width={400} height={830}>
+          <div style={{ padding: '20px 0' }}>
+            <IOSDevice width={360} height={780}><IOSSafe>{loginEmpty}</IOSSafe></IOSDevice>
+          </div>
+        </DCArtboard>
+        <DCArtboard id="register-3p" label="注册页" width={1180} height={830}>
+          <ThreePlatform theme={theme}>{registerScreen}</ThreePlatform>
+        </DCArtboard>
+      </DCSection>
+
+      <TweaksPanel title="Tweaks">
+        <TweakSection label="整体风格" />
+        <TweakRadio label="主题" value={theme}
+          options={[
+            { value: 'tomato', label: '番茄' },
+            { value: 'paper', label: '米黄' },
+            { value: 'modern', label: '现代' },
+          ]}
+          onChange={(v) => setTweak('theme', v)} />
+        <TweakSection label="首页" />
+        <TweakToggle label="分类入口" value={showCategories} onChange={(v) => setTweak('showCategories', v)} />
+        <TweakToggle label="已登录" value={loggedIn} onChange={(v) => setTweak('loggedIn', v)} />
+        <TweakSection label="阅读器" />
+        <TweakRadio label="底色" value={readerMode}
+          options={[
+            { value: 'paper', label: '纸黄' },
+            { value: 'eye', label: '护眼' },
+            { value: 'dark', label: '夜间' },
+          ]}
+          onChange={(v) => setTweak('readerMode', v)} />
+      </TweaksPanel>
+    </DesignCanvas>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>

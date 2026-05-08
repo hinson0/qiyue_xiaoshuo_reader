@@ -1,63 +1,104 @@
-# xiaoshuo · 男频小说 App
+# Claude 协作说明
 
-## 项目概览
-Vue 3 + TypeScript + Vite 的男频小说 H5 App,10 个核心屏:
-登录、注册、书城、分类/排行、详情、阅读、阅读设置浮层、目录、书架、搜索。
+本项目是一个**中文小说阅读 App 的高保真静态原型**,作为 **Vue 3 实际项目的设计参考**。请严格区分两件事:
 
-## 设计稿位置
-所有视觉设计在 `design/` 目录,用 React/JSX 写成的交互式稿(不参与构建,仅作参考)。
-在本地双击 `design/Mojuan.html` 可以直接在浏览器看到完整设计。
+- **原型** (本仓库) — React + Babel Standalone,纯静态,只为视觉展示
+- **真实项目** (用户在 Vue 3 中开发) — 不在本仓库,但本原型是它的视觉规范来源
 
-**开发任何页面前,必须先读:**
-1. `design/screens/tokens.jsx` — 颜色、字号、字族、间距的 single source of truth
-2. `design/screens/primitives.jsx` — BookCover 等基础件的画法
-3. 对应页面的 JSX 文件,例如做书城就读 `design/screens/bookstore.jsx`
+---
 
-设计方向是「方向 A · 克制」:白底、极细分隔线、墨金 #a37a3b 作为唯一强调色、
-思源宋体标题 + 苹方正文、底 Tab 导航。设计稿按 375×812 画的。
+## 项目本质 (关于原型本身)
 
-## 技术栈
-- Vue 3 `<script setup>` + TypeScript
-- Vite / Vue Router 4 / Pinia
-- 样式用 CSS 变量,token 从 `design/screens/tokens.jsx` 迁成 `src/styles/tokens.css`
-- 移动端 H5 优先
+- **零构建**: JSX 通过 `<script type="text/babel">` 由浏览器内的 Babel Standalone 编译,**不要引入 webpack / vite / npm**。
+- **纯静态**: 没有后端、没有路由、没有真实持久化。所有数据都是 mock 的。
+- **单页**: `reader.html` 是唯一入口,所有页面以 `design-canvas` 画板形式同屏展示。
 
-## 建议目录结构
-```
-src/
-├─ main.ts
-├─ App.vue
-├─ router/index.ts        # 路由 + 登录守卫
-├─ stores/                # user / shelf / reader / progress
-├─ api/                   # axios 实例 + 各模块接口
-├─ styles/
-│  ├─ tokens.css          # 从 design/screens/tokens.jsx 迁来
-│  └─ base.css
-├─ components/            # BookCover / BookCard / TabBar / NavBar ...
-├─ views/
-│  ├─ auth/               # Login.vue / Register.vue
-│  ├─ store/              # Bookstore.vue / Category.vue / Search.vue
-│  ├─ book/               # Detail.vue / Toc.vue
-│  ├─ reader/             # Reader.vue / ReaderPanel.vue / usePager.ts
-│  └─ me/                 # Bookshelf.vue
-└─ layouts/
-   └─ TabLayout.vue       # 带底 Tab 的外壳
+---
+
+## 改原型时的硬性规则
+
+### 文件职责
+
+| 文件 | 装什么 | 不要装什么 |
+|---|---|---|
+| `primitives.jsx` | `Icon` / `BookCover` / `PrimaryBtn` / `GhostBtn` / `THEMES` token | 业务屏幕、mock 数据 |
+| `data.jsx` | `BOOKS` / `CHAPTERS` 等 mock 数据 | 任何 React 组件 |
+| `screens.jsx` | 业务屏幕 (Home / Search / Detail / Reader / TOC / UserPanel) | 登录注册 |
+| `auth-screens.jsx` | `LoginScreen` / `RegisterScreen` | 其他业务页面 |
+| `reader.html` | 画板编排、tweaks 面板挂载、整体装配 | 复杂业务逻辑 |
+
+### 跨文件作用域
+
+每个 `<script type="text/babel">` 是独立闭包。**组件必须在文件末尾通过 `Object.assign(window, { ... })` 挂全局**:
+
+```jsx
+Object.assign(window, { HomeScreen, SearchScreen, DetailScreen });
 ```
 
-## 代码约定
-- 组件名 PascalCase,文件名与组件同名
-- 页面放 `src/views/`,可复用组件放 `src/components/`
-- API 统一走 `src/api/`,Pinia store 放 `src/stores/`
-- 阅读页状态复杂,翻页逻辑抽到 `src/views/reader/usePager.ts`
+### 不要用 `const styles = { ... }`
 
-## 开发原则
-- 像素级对齐设计稿 token(颜色/间距/字号)
-- 不随便引入 UI 库组件替代设计稿视觉,除非明确说可以
-- 拿不准的视觉细节,打开 `design/Mojuan.html` 对照
+多文件共用 `window`,`styles` 一定撞车。**要么用具名变量** (`detailStyles`),**要么内联 `style={{...}}`**。本项目全部内联。
 
-## 阅读页关键实现点
-1. 分页:用隐藏 div 测量容器尺寸,按每页高度切分章节纯文本
-2. 翻页动画:三层 div(上/中/下)+ transform + touch 手势
-3. 三种翻页模式(覆盖/仿真/滚动)抽成 `usePager(mode)` composable
-4. 点击分区:屏幕三等分 → 左翻/中浮层/右翻
-5. 进度持久化:翻页写 Pinia + debounce 上报
+### 主题永远从 `THEMES[theme]` 取
+
+`const t = THEMES[theme]`,不要硬编码颜色值。
+
+### 中文文案 + 宋体
+
+- 正文 / 书名 / 章节名: `font-family: '"Songti SC", "Source Han Serif", serif'`
+- UI / 按钮 / 标签: `font-family: '"PingFang SC", system-ui'`
+- **不要混用**
+
+### 封面用 `<BookCover>`
+
+宽度 < 130 自动显示书名首字,>= 130 显示完整书名。**不要重写显示逻辑**。
+
+---
+
+## 用户的设计偏好(必须遵守)
+
+- **轻量优先**: 反对功能堆砌。**书签功能已被明确删除**——历史记录已经够用,不要重新引入。
+- **首字大封面**: 中小封面一律用首字。
+- **三端展示**: 每个核心页面 iOS / Android / 网页三端 + 单 iOS 状态画板。
+- **状态对比画板**: 同功能多状态拆独立画板对照。
+- **不要 emoji**(除非品牌指定)。
+- **不要 data slop**: 不要堆砌图标 + 文字 + 数字。
+- **真 App 调性的文案**: "九霄剑神录"、"林尘"、"第 423 章 剑出九霄",而不是 "Book Title" / "Chapter 1"。
+
+---
+
+## 协助 Vue 3 落地时的角色
+
+如果用户从原型切换到讨论 Vue 3 实现:
+
+- **不要让用户照抄 React 代码**。原型是视觉参考,不是代码资产。
+- **优先建议**: Vue 3 + `<script setup>` + TypeScript + Vite + Pinia + Vue Router。
+- **不要推荐通用组件库** (Element Plus / Ant Design Vue / Vant) ——原型是定制风格,通用库会破坏调性。建议自己封装薄薄一层原子组件。
+- **设计 token 直接搬**: `THEMES` 三套颜色搬到 `theme.ts`,字体规则搬到全局 CSS。
+- **路由结构提示**: `/`, `/search`, `/book/:id`, `/reader/:id`, `/user`, `/login`, `/register`。阅读页需要 `meta.hideTabBar`。
+- **Pinia store 建议**: `useThemeStore` / `useUserStore` / `useReadingStore`(历史记录是核心)/ `useReaderStore`。
+- **一图胜千言**: 用户问"X 页面怎么实现",优先让他看 `reader.html` 对应画板,不要凭空造方案。
+
+---
+
+## 不要做的事
+
+- ❌ 不要把原型仓库"现代化"成 Vite/Webpack 工程。它是参考,保持轻量。
+- ❌ 不要在原型里加 Tailwind / styled-components。
+- ❌ 不要在 `data.jsx` 写组件,也不要在 `screens.jsx` 写 mock 数据。
+- ❌ 不要创建多余文件"组织代码"。当前粒度合理。
+- ❌ **不要重新引入书签功能**,即使看起来很合理。
+- ❌ 不要把 React Hook 模式硬塞给 Vue 用户(`useState` ≠ `ref`,生命周期不同,组合方式不同)。
+
+---
+
+## 提问优先
+
+需求模糊时**先问清楚**:
+
+- 入口在哪? (详情页 / 阅读页 / 用户中心)
+- 要哪些状态? (空 / 输入中 / 已发表)
+- 走主流哪个 App 的范式? (起点 / 番茄 / 微信读书)
+- 是改原型还是要 Vue 3 实现指导?
+
+问得多 = 选得准。
